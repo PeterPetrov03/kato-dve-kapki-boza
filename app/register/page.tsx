@@ -43,9 +43,7 @@ export default function RegisterPage() {
 
           <div className="register-panel">
             <h1>Записването е затворено 🔒</h1>
-            <p>
-              Организаторите временно са затворили записването.
-            </p>
+            <p>Организаторите временно са затворили записването.</p>
 
             <Link href="/" className="register-main-btn">
               Обратно към началото
@@ -66,59 +64,43 @@ export default function RegisterPage() {
         <section className="register-panel">
           <div className="register-header">
             <h1>Как искаш да се запишеш?</h1>
-            <p>
-              Избери роля. След това ще попълниш само нужните полета за нея.
-            </p>
+            <p>Избери роля. След това ще попълниш само нужните полета за нея.</p>
           </div>
 
           <div className="register-role-grid">
             <Link href="/register/team" className="register-role-card">
               <div className="register-role-icon">🎤</div>
-
               <div>
                 <h2>Изпълнител</h2>
                 <p>Соло, дует, трио или група.</p>
               </div>
-
               <span>›</span>
             </Link>
 
             <Link href="/register/voter?role=judge" className="register-role-card">
               <div className="register-role-icon">⭐</div>
-
               <div>
                 <h2>Жури</h2>
                 <p>Глас с най-голяма тежест.</p>
               </div>
-
               <span>›</span>
             </Link>
 
-            <Link
-              href="/register/voter?role=participant"
-              className="register-role-card"
-            >
-              <div className="register-role-icon">👥</div>
-
+            <Link href="/register/voter?role=host" className="register-role-card">
+              <div className="register-role-icon">🎙️</div>
               <div>
-                <h2>Участник</h2>
-                <p>Гласуващ от лагера.</p>
+                <h2>Водещ</h2>
+                <p>Водещ на шоуто.</p>
               </div>
-
               <span>›</span>
             </Link>
 
-            <Link
-              href="/register/voter?role=audience"
-              className="register-role-card"
-            >
+            <Link href="/register/voter?role=audience" className="register-role-card">
               <div className="register-role-icon">📣</div>
-
               <div>
                 <h2>Публика</h2>
                 <p>Най-лесното записване.</p>
               </div>
-
               <span>›</span>
             </Link>
           </div>
@@ -126,7 +108,6 @@ export default function RegisterPage() {
 
         <section className="register-help-card">
           <div className="register-help-icon">i</div>
-
           <div>
             <strong>Не си сигурен коя роля е за теб?</strong>
             <p>

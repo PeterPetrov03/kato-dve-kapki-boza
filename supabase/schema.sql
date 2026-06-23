@@ -105,6 +105,12 @@ alter table votes enable row level security;
 alter table app_settings enable row level security;
 alter table final_songs enable row level security;
 alter table round_two_finalists enable row level security;
+alter table voters
+drop constraint if exists voters_role_check;
+
+alter table voters
+add constraint voters_role_check
+check (role in ('judge', 'host', 'audience'));
 
 drop policy if exists "public read teams" on teams;
 create policy "public read teams" on teams for select using (true);

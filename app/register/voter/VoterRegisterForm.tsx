@@ -7,7 +7,7 @@ import { supabase } from "../../../lib/supabaseClient";
 
 const roleLabels: Record<string, string> = {
   judge: "Жури",
-  participant: "Участник",
+  host: "Водещ",
   audience: "Публика",
 };
 
@@ -39,16 +39,10 @@ export default function VoterRegisterForm() {
       </nav>
 
       <div className="card">
-        <h2>
-          Записване като {roleLabels[initialRole] || "гласуващ"}
-        </h2>
+        <h2>Записване като {roleLabels[initialRole] || "гласуващ"}</h2>
 
         <form action={handleSubmit} className="form">
-          <input
-            type="hidden"
-            name="role"
-            value={initialRole}
-          />
+          <input type="hidden" name="role" value={initialRole} />
 
           <label>
             Име
@@ -57,11 +51,7 @@ export default function VoterRegisterForm() {
 
           <label>
             PIN код
-            <input
-              name="pin"
-              required
-              minLength={4}
-            />
+            <input name="pin" required minLength={4} />
           </label>
 
           <button className="btn" type="submit">
