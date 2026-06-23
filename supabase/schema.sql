@@ -56,6 +56,25 @@ insert into app_settings (id)
 values (1)
 on conflict (id) do nothing;
 
+create table if not exists final_songs (
+  id uuid primary key default uuid_generate_v4(),
+  title text not null,
+  artist text,
+  is_taken boolean not null default false,
+  taken_by_team_id uuid references teams(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists round_two_finalists (
+  id uuid primary key default uuid_generate_v4(),
+  team_id uuid not null references teams(id) on delete cascade,
+  placement int not null check (placement between 1 and 5),
+  song_id uuid references final_songs(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique(team_id),
+  unique(placement)
+);
+
 create or replace view leaderboard as
 select
   t.id as team_id,
@@ -79,32 +98,61 @@ left join votes v on v.team_id = t.id
 left join voters vr on vr.id = v.voter_id
 group by t.id, t.team_name, t.performance_title;
 
--- For simple camp usage. Later we can tighten RLS.
 alter table teams enable row level security;
 alter table team_members enable row level security;
 alter table voters enable row level security;
 alter table votes enable row level security;
 alter table app_settings enable row level security;
+alter table final_songs enable row level security;
+alter table round_two_finalists enable row level security;
 
 drop policy if exists "public read teams" on teams;
 create policy "public read teams" on teams for select using (true);
+
 drop policy if exists "public insert teams" on teams;
 create policy "public insert teams" on teams for insert with check (true);
 
 drop policy if exists "public read members" on team_members;
 create policy "public read members" on team_members for select using (true);
+
 drop policy if exists "public insert members" on team_members;
 create policy "public insert members" on team_members for insert with check (true);
 
 drop policy if exists "public read voters" on voters;
 create policy "public read voters" on voters for select using (true);
+
 drop policy if exists "public insert voters" on voters;
 create policy "public insert voters" on voters for insert with check (true);
 
 drop policy if exists "public read votes" on votes;
 create policy "public read votes" on votes for select using (true);
+
 drop policy if exists "public insert votes" on votes;
 create policy "public insert votes" on votes for insert with check (true);
 
 drop policy if exists "public read settings" on app_settings;
 create policy "public read settings" on app_settings for select using (true);
+
+drop policy if exists "public update settings" on app_settings;
+create policy "public update settings" on app_settings for update using (true) with check (true);
+
+drop policy if exists "public read final songs" on final_songs;
+create policy "public read final songs" on final_songs for select using (true);
+
+drop policy if exists "public insert final songs" on final_songs;
+create policy "public insert final songs" on final_songs for insert with check (true);
+
+drop policy if exists "public update final songs" on final_songs;
+create policy "public update final songs" on final_songs for update using (true) with check (true);
+
+drop policy if exists "public read round two finalists" on round_two_finalists;
+create policy "public read round two finalists" on round_two_finalists for select using (true);
+
+drop policy if exists "public insert round two finalists" on round_two_finalists;
+create policy "public insert round two finalists" on round_two_finalists for insert with check (true);
+
+drop policy if exists "public update round two finalists" on round_two_finalists;
+create policy "public update round two finalists" on round_two_finalists for update using (true) with check (true);
+
+drop policy if exists "public delete round two finalists" on round_two_finalists;
+create policy "public delete round two finalists" on round_two_finalists for delete using (true);
