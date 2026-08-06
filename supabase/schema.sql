@@ -1,6 +1,3 @@
--- Като две капки боза - Supabase schema
--- Paste this in Supabase SQL Editor and run it.
-
 create extension if not exists "uuid-ossp";
 
 create table if not exists teams (
@@ -13,6 +10,9 @@ create table if not exists teams (
   pin text not null unique,
   created_at timestamptz not null default now()
 );
+
+alter table teams
+add column if not exists image_url text;
 
 create table if not exists team_members (
   id uuid primary key default uuid_generate_v4(),
@@ -73,6 +73,27 @@ insert into presentation_settings (id)
 values (1)
 on conflict (id) do nothing;
 
+
+-- Public bucket for team profile photos. Uploads happen through the protected server API.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'team-images',
+  'team-images',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "public read team images" on storage.objects;
+create policy "public read team images"
+on storage.objects for select
+using (bucket_id = 'team-images');
+
 create table if not exists final_songs (
   id uuid primary key default uuid_generate_v4(),
   title text not null,
@@ -92,11 +113,14 @@ create table if not exists round_two_finalists (
   unique(placement)
 );
 
-create or replace view leaderboard as
+drop view if exists leaderboard;
+
+create view leaderboard as
 select
   t.id as team_id,
   t.team_name,
   t.performance_title,
+  t.image_url,
   coalesce(
     sum(
       ((v.vocal_score + v.imitation_score + v.stage_score + v.costume_score + v.fun_score) / 5.0) *
@@ -113,7 +137,7 @@ select
 from teams t
 left join votes v on v.team_id = t.id
 left join voters vr on vr.id = v.voter_id
-group by t.id, t.team_name, t.performance_title;
+group by t.id, t.team_name, t.performance_title, t.image_url;
 
 alter table teams enable row level security;
 alter table team_members enable row level security;

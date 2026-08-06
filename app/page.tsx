@@ -14,6 +14,7 @@ type LeaderboardTeam = {
   team_id: string;
   team_name: string;
   performance_title?: string;
+  image_url?: string | null;
   total_score?: number;
   total_points?: number;
   score?: number;
@@ -22,6 +23,8 @@ type LeaderboardTeam = {
 export default function HomePage() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardTeam[]>([]);
+
+  const topFiveTeams = leaderboard.slice(0, 5);
 
   useEffect(() => {
     loadHomeData();
@@ -133,21 +136,37 @@ export default function HomePage() {
 
       <section className="leaderboard-card">
         <div className="section-header">
-          <h2>Класация на живо</h2>
-          <span>{leaderboard.length} отбора</span>
+          <div>
+            <h2>Класация на живо</h2>
+            <span>Топ 5 от {leaderboard.length} отбора</span>
+          </div>
+
+          <Link href="/leaderboard" className="leaderboard-link">
+            Виж цялата класация
+          </Link>
         </div>
 
         {leaderboard.length === 0 ? (
           <p className="empty-text">Все още няма записани точки.</p>
         ) : (
           <div className="leaderboard-list">
-            {leaderboard.map((team, index) => (
+            {topFiveTeams.map((team, index) => (
               <div className="leaderboard-row" key={team.team_id || index}>
                 <div className="place">{index + 1}</div>
 
-                <div>
-                  <strong>{team.team_name}</strong>
-                  <p>{team.performance_title || "Без описание"}</p>
+                <div className="leaderboard-team">
+                  <div className="leaderboard-avatar">
+                    {team.image_url ? (
+                      <img src={team.image_url} alt={team.team_name} />
+                    ) : (
+                      <span>{team.team_name.slice(0, 1).toUpperCase()}</span>
+                    )}
+                  </div>
+
+                  <div>
+                    <strong>{team.team_name}</strong>
+                    <p>{team.performance_title || "Без описание"}</p>
+                  </div>
                 </div>
 
                 <span className="score">{getScore(team).toFixed(2)} т.</span>
