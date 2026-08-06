@@ -19,12 +19,17 @@ export async function GET() {
 
     const supabase = getAdminSupabase();
 
-    const [settingsResult, teamsResult, votersResult] = await Promise.all([
+    const [settingsResult, presentationResult, teamsResult, votersResult] = await Promise.all([
       supabase.from("app_settings").select("*").eq("id", 1).single(),
+      supabase
+        .from("presentation_settings")
+        .select("*")
+        .eq("id", 1)
+        .single(),
       supabase
         .from("teams")
         .select(
-          "id, team_name, team_type, performance_title, pin, created_at"
+          "id, team_name, team_type, performance_title, performance_original_artist, image_url, pin, created_at"
         )
         .order("created_at", { ascending: true }),
       supabase
@@ -34,7 +39,10 @@ export async function GET() {
     ]);
 
     const firstError =
-      settingsResult.error || teamsResult.error || votersResult.error;
+      settingsResult.error ||
+      presentationResult.error ||
+      teamsResult.error ||
+      votersResult.error;
 
     if (firstError) {
       return NextResponse.json(
@@ -45,6 +53,7 @@ export async function GET() {
 
     return NextResponse.json({
       settings: settingsResult.data,
+      presentation: presentationResult.data,
       teams: teamsResult.data || [],
       voters: votersResult.data || [],
     });
@@ -74,6 +83,14 @@ export async function PATCH(request: Request) {
       entity?: string;
       id?: string;
       pin?: string;
+      presentation?: {
+        is_visible?: boolean;
+        status?: string;
+        team_id?: string | null;
+        round_number?: number;
+        song_title?: string | null;
+        original_artist?: string | null;
+      };
     };
 
     const supabase = getAdminSupabase();
@@ -103,6 +120,55 @@ export async function PATCH(request: Request) {
       }
 
       return NextResponse.json({ success: true, settings: data });
+    }
+
+    if (body.action === "presentation") {
+      const presentation = body.presentation;
+
+      if (!presentation) {
+        return NextResponse.json(
+          { error: "Липсват данни за презентационния екран." },
+          { status: 400 }
+        );
+      }
+
+      const status = String(presentation.status || "");
+      const roundNumber = Number(presentation.round_number);
+
+      if (!["up_next", "on_stage", "break"].includes(status)) {
+        return NextResponse.json(
+          { error: "Невалиден статус на презентационния екран." },
+          { status: 400 }
+        );
+      }
+
+      if (![1, 2].includes(roundNumber)) {
+        return NextResponse.json(
+          { error: "Невалиден кръг." },
+          { status: 400 }
+        );
+      }
+
+      const { data, error } = await supabase
+        .from("presentation_settings")
+        .update({
+          is_visible: Boolean(presentation.is_visible),
+          status,
+          team_id: presentation.team_id || null,
+          round_number: roundNumber,
+          song_title: presentation.song_title?.trim() || null,
+          original_artist: presentation.original_artist?.trim() || null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", 1)
+        .select("*")
+        .single();
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      return NextResponse.json({ success: true, presentation: data });
     }
 
     if (body.action === "pin") {

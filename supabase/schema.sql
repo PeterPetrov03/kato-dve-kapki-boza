@@ -56,6 +56,23 @@ insert into app_settings (id)
 values (1)
 on conflict (id) do nothing;
 
+
+create table if not exists presentation_settings (
+  id int primary key default 1,
+  is_visible boolean not null default false,
+  status text not null default 'up_next' check (status in ('up_next', 'on_stage', 'break')),
+  team_id uuid references teams(id) on delete set null,
+  round_number int not null default 1 check (round_number between 1 and 2),
+  song_title text,
+  original_artist text,
+  updated_at timestamptz not null default now(),
+  check (id = 1)
+);
+
+insert into presentation_settings (id)
+values (1)
+on conflict (id) do nothing;
+
 create table if not exists final_songs (
   id uuid primary key default uuid_generate_v4(),
   title text not null,
@@ -103,6 +120,7 @@ alter table team_members enable row level security;
 alter table voters enable row level security;
 alter table votes enable row level security;
 alter table app_settings enable row level security;
+alter table presentation_settings enable row level security;
 alter table final_songs enable row level security;
 alter table round_two_finalists enable row level security;
 -- Обновяване на позволените роли при вече съществуваща база.
@@ -142,6 +160,22 @@ create policy "public read settings" on app_settings for select using (true);
 
 -- Настройките се променят само през защитения server API с service role key.
 drop policy if exists "public update settings" on app_settings;
+
+
+drop policy if exists "public read presentation settings" on presentation_settings;
+create policy "public read presentation settings"
+on presentation_settings for select using (true);
+
+drop policy if exists "public update presentation settings" on presentation_settings;
+
+do $$
+begin
+  begin
+    alter publication supabase_realtime add table presentation_settings;
+  exception
+    when duplicate_object then null;
+  end;
+end $$;
 
 drop policy if exists "public read final songs" on final_songs;
 create policy "public read final songs" on final_songs for select using (true);

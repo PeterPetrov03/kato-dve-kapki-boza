@@ -16,8 +16,21 @@ type Team = {
   team_name: string;
   team_type: string;
   performance_title: string;
+  performance_original_artist: string | null;
+  image_url: string | null;
   pin: string;
   created_at: string;
+};
+
+type PresentationSettings = {
+  id: number;
+  is_visible: boolean;
+  status: "up_next" | "on_stage" | "break";
+  team_id: string | null;
+  round_number: number;
+  song_title: string | null;
+  original_artist: string | null;
+  updated_at?: string;
 };
 
 type VoterRole =
@@ -44,6 +57,7 @@ type CategoryKey = "teams" | VoterRole;
 
 type DashboardData = {
   settings: AppSettings;
+  presentation: PresentationSettings;
   teams: Team[];
   voters: Voter[];
 };
@@ -86,6 +100,9 @@ export default function AdminPage() {
   const [pinDrafts, setPinDrafts] = useState<Record<string, string>>({});
   const [visiblePins, setVisiblePins] = useState<Record<string, boolean>>({});
   const [savingPin, setSavingPin] = useState<string | null>(null);
+  const [presentationDraft, setPresentationDraft] =
+    useState<PresentationSettings | null>(null);
+  const [savingPresentation, setSavingPresentation] = useState(false);
 
   useEffect(() => {
     loadDashboard();
@@ -113,6 +130,7 @@ export default function AdminPage() {
       }
 
       setDashboard(result);
+      setPresentationDraft(result.presentation);
       setAuthenticated(true);
       setStatus("");
     } catch (error) {
@@ -272,6 +290,54 @@ export default function AdminPage() {
       );
     } finally {
       setSavingPin(null);
+    }
+  }
+
+  async function savePresentation(next?: Partial<PresentationSettings>) {
+    if (!dashboard || !presentationDraft) return;
+
+    const payload = { ...presentationDraft, ...next };
+    setPresentationDraft(payload);
+    setSavingPresentation(true);
+    setStatus("Запазване на презентационния екран...");
+
+    try {
+      const response = await fetch("/api/admin/dashboard", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "presentation",
+          presentation: {
+            is_visible: payload.is_visible,
+            status: payload.status,
+            team_id: payload.team_id || null,
+            round_number: Number(payload.round_number),
+            song_title: payload.song_title?.trim() || null,
+            original_artist: payload.original_artist?.trim() || null,
+          },
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Грешка при презентационния екран.");
+      }
+
+      setDashboard((current) =>
+        current ? { ...current, presentation: result.presentation } : current
+      );
+      setPresentationDraft(result.presentation);
+      setStatus("Презентационният екран е обновен.");
+    } catch (error) {
+      setPresentationDraft(dashboard.presentation);
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "Грешка при презентационния екран."
+      );
+    } finally {
+      setSavingPresentation(false);
     }
   }
 
@@ -497,6 +563,148 @@ export default function AdminPage() {
           </button>
         </div>
       </section>
+
+      {presentationDraft && (
+        <section className="admin-presentation-section">
+          <div className="admin-section-heading">
+            <div>
+              <p className="admin-section-eyebrow">Екран на живо</p>
+              <h2>Презентационен екран</h2>
+              <p>
+                Управлявай страницата <b>/presentation</b>, която може да стои
+                отворена на телевизор или проектор.
+              </p>
+            </div>
+
+            <Link
+              href="/presentation"
+              target="_blank"
+              className="admin-presentation-open"
+            >
+              Отвори екрана ↗
+            </Link>
+          </div>
+
+          <div className="admin-presentation-grid">
+            <label>
+              Отбор
+              <select
+                value={presentationDraft.team_id || ""}
+                onChange={(event) => {
+                  const team =
+                    dashboard.teams.find(
+                      (item) => item.id === event.target.value
+                    ) || null;
+
+                  setPresentationDraft({
+                    ...presentationDraft,
+                    team_id: event.target.value || null,
+                    song_title: team?.performance_title || "",
+                    original_artist:
+                      team?.performance_original_artist || "",
+                  });
+                }}
+              >
+                <option value="">Избери отбор</option>
+                {dashboard.teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.team_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Кръг
+              <select
+                value={presentationDraft.round_number}
+                onChange={(event) =>
+                  setPresentationDraft({
+                    ...presentationDraft,
+                    round_number: Number(event.target.value),
+                  })
+                }
+              >
+                <option value={1}>Кръг 1</option>
+                <option value={2}>Кръг 2</option>
+              </select>
+            </label>
+
+            <label>
+              Статус
+              <select
+                value={presentationDraft.status}
+                onChange={(event) =>
+                  setPresentationDraft({
+                    ...presentationDraft,
+                    status: event.target.value as PresentationSettings["status"],
+                  })
+                }
+              >
+                <option value="up_next">Следващи на сцената</option>
+                <option value="on_stage">На сцената</option>
+                <option value="break">Кратка пауза</option>
+              </select>
+            </label>
+
+            <label>
+              Песен
+              <input
+                value={presentationDraft.song_title || ""}
+                onChange={(event) =>
+                  setPresentationDraft({
+                    ...presentationDraft,
+                    song_title: event.target.value,
+                  })
+                }
+                placeholder="Име на песента"
+              />
+            </label>
+
+            <label>
+              Оригинален изпълнител
+              <input
+                value={presentationDraft.original_artist || ""}
+                onChange={(event) =>
+                  setPresentationDraft({
+                    ...presentationDraft,
+                    original_artist: event.target.value,
+                  })
+                }
+                placeholder="Оригинален изпълнител"
+              />
+            </label>
+          </div>
+
+          <div className="admin-presentation-actions">
+            <button
+              className="admin-presentation-save"
+              onClick={() => savePresentation()}
+              disabled={savingPresentation}
+            >
+              {savingPresentation ? "Запазване..." : "Запази промените"}
+            </button>
+
+            <button
+              className={
+                presentationDraft.is_visible
+                  ? "admin-presentation-hide"
+                  : "admin-presentation-show"
+              }
+              onClick={() =>
+                savePresentation({
+                  is_visible: !presentationDraft.is_visible,
+                })
+              }
+              disabled={savingPresentation}
+            >
+              {presentationDraft.is_visible
+                ? "Скрий от екрана"
+                : "Покажи на екрана"}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="admin-registrations-section">
         <div className="admin-section-heading">
