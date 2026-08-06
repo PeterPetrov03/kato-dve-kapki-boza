@@ -26,7 +26,7 @@ const supportRoles = [
   {
     role: "paid_dancer",
     icon: "💃",
-    title: "Платен танцьор",
+    title: "Tанцьори",
     description: "Танцьор към някое от изпълненията.",
   },
   {
