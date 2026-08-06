@@ -25,7 +25,7 @@ create table if not exists team_members (
 create table if not exists voters (
   id uuid primary key default uuid_generate_v4(),
   name text not null,
-  role text not null check (role in ('judge', 'participant', 'audience')),
+  role text not null check (role in ('judge', 'host', 'participant', 'audience', 'stage_worker', 'technical_team', 'makeup_costume', 'paid_dancer', 'musician', 'vocal_coach')),
   pin text not null unique,
   created_at timestamptz not null default now()
 );
@@ -105,12 +105,13 @@ alter table votes enable row level security;
 alter table app_settings enable row level security;
 alter table final_songs enable row level security;
 alter table round_two_finalists enable row level security;
+-- Обновяване на позволените роли при вече съществуваща база.
 alter table voters
 drop constraint if exists voters_role_check;
 
 alter table voters
 add constraint voters_role_check
-check (role in ('judge', 'host', 'audience'));
+check (role in ('judge', 'host', 'participant', 'audience', 'stage_worker', 'technical_team', 'makeup_costume', 'paid_dancer', 'musician', 'vocal_coach'));
 
 drop policy if exists "public read teams" on teams;
 create policy "public read teams" on teams for select using (true);
@@ -139,8 +140,8 @@ create policy "public insert votes" on votes for insert with check (true);
 drop policy if exists "public read settings" on app_settings;
 create policy "public read settings" on app_settings for select using (true);
 
+-- Настройките се променят само през защитения server API с service role key.
 drop policy if exists "public update settings" on app_settings;
-create policy "public update settings" on app_settings for update using (true) with check (true);
 
 drop policy if exists "public read final songs" on final_songs;
 create policy "public read final songs" on final_songs for select using (true);

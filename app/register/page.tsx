@@ -4,6 +4,45 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 
+const supportRoles = [
+  {
+    role: "stage_worker",
+    icon: "🎭",
+    title: "Сценичен работник",
+    description: "Декори, реквизит и помощ на сцената.",
+  },
+  {
+    role: "technical_team",
+    icon: "🎛️",
+    title: "Технически екип",
+    description: "Звук, осветление и техническа поддръжка.",
+  },
+  {
+    role: "makeup_costume",
+    icon: "💄",
+    title: "Гримьор / костюмар",
+    description: "Грим, прически, костюми и цялостна визия.",
+  },
+  {
+    role: "paid_dancer",
+    icon: "💃",
+    title: "Платен танцьор",
+    description: "Танцьор към някое от изпълненията.",
+  },
+  {
+    role: "musician",
+    icon: "🎸",
+    title: "Музикант",
+    description: "Музикален съпровод или участие на живо.",
+  },
+  {
+    role: "vocal_coach",
+    icon: "🎼",
+    title: "Вокал коуч",
+    description: "Подготовка и подкрепа на изпълнителите.",
+  },
+] as const;
+
 export default function RegisterPage() {
   const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
 
@@ -71,7 +110,7 @@ export default function RegisterPage() {
             <Link href="/register/team" className="register-role-card">
               <div className="register-role-icon">🎤</div>
               <div>
-                <h2>Изпълнител</h2>
+                <h2>Участник</h2>
                 <p>Соло, дует, трио или група.</p>
               </div>
               <span>›</span>
@@ -81,7 +120,7 @@ export default function RegisterPage() {
               <div className="register-role-icon">⭐</div>
               <div>
                 <h2>Жури</h2>
-                <p>Глас с най-голяма тежест.</p>
+                <p>Оценява изпълненията с най-голяма тежест.</p>
               </div>
               <span>›</span>
             </Link>
@@ -90,7 +129,7 @@ export default function RegisterPage() {
               <div className="register-role-icon">🎙️</div>
               <div>
                 <h2>Водещ</h2>
-                <p>Водещ на шоуто.</p>
+                <p>Води шоуто и представя изпълненията.</p>
               </div>
               <span>›</span>
             </Link>
@@ -99,10 +138,25 @@ export default function RegisterPage() {
               <div className="register-role-icon">📣</div>
               <div>
                 <h2>Публика</h2>
-                <p>Най-лесното записване.</p>
+                <p>Гледа шоуто и участва в гласуването.</p>
               </div>
               <span>›</span>
             </Link>
+
+            {supportRoles.map((item) => (
+              <Link
+                key={item.role}
+                href={`/register/voter?role=${item.role}`}
+                className="register-role-card"
+              >
+                <div className="register-role-icon">{item.icon}</div>
+                <div>
+                  <h2>{item.title}</h2>
+                  <p>{item.description}</p>
+                </div>
+                <span>›</span>
+              </Link>
+            ))}
           </div>
         </section>
 
