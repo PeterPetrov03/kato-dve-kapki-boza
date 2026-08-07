@@ -25,7 +25,13 @@ type Team = {
 type PresentationSettings = {
   id: number;
   is_visible: boolean;
-  status: "up_next" | "on_stage" | "break";
+  status:
+    | "up_next"
+    | "on_stage"
+    | "jury"
+    | "voting"
+    | "voting_closed"
+    | "break";
   team_id: string | null;
   round_number: number;
   song_title: string | null;
@@ -70,6 +76,36 @@ type RegistrationRecord = {
   pin: string;
 };
 
+type VotingState = {
+  session: {
+    id: string;
+    team_id: string;
+    round_number: number;
+    status: "jury" | "open" | "closed";
+    published_at: string | null;
+  } | null;
+  eligible: {
+    jury: number;
+    participant: number;
+    audience: number;
+  };
+  voted: {
+    jury: number;
+    participant: number;
+    audience: number;
+  };
+  result: {
+    jury_average: number;
+    participant_average: number;
+    audience_average: number;
+    jury_contribution: number;
+    participant_contribution: number;
+    audience_contribution: number;
+    total_score: number;
+    total_votes: number;
+  } | null;
+};
+
 const categories: Array<{
   key: CategoryKey;
   label: string;
@@ -103,10 +139,36 @@ export default function AdminPage() {
   const [presentationDraft, setPresentationDraft] =
     useState<PresentationSettings | null>(null);
   const [savingPresentation, setSavingPresentation] = useState(false);
+  const [votingState, setVotingState] = useState<VotingState | null>(null);
+  const [votingBusy, setVotingBusy] = useState(false);
 
   useEffect(() => {
     loadDashboard();
   }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+
+    loadVotingState();
+    const interval = window.setInterval(loadVotingState, 2000);
+
+    return () => window.clearInterval(interval);
+  }, [authenticated]);
+
+  async function loadVotingState() {
+    try {
+      const response = await fetch("/api/admin/voting", {
+        cache: "no-store",
+      });
+
+      if (!response.ok) return;
+
+      const result = await response.json();
+      setVotingState(result);
+    } catch {
+      // Следващото автоматично обновяване ще опита отново.
+    }
+  }
 
   async function loadDashboard() {
     setLoading(true);
@@ -133,7 +195,10 @@ export default function AdminPage() {
       setPresentationDraft(result.presentation);
       setAuthenticated(true);
       setStatus("");
+      void loadVotingState();
     } catch (error) {
+      setAuthenticated(true);
+      setDashboard(null);
       setStatus(
         error instanceof Error ? error.message : "Грешка при зареждането."
       );
@@ -341,6 +406,74 @@ export default function AdminPage() {
     }
   }
 
+  async function controlVoting(action: "jury" | "open" | "close" | "publish") {
+    if (!dashboard || !presentationDraft?.team_id) {
+      setStatus("Първо избери отбор за презентационния екран.");
+      return;
+    }
+
+    setVotingBusy(true);
+    setStatus(
+      action === "jury"
+        ? "Показваме екрана за журито..."
+        : action === "open"
+        ? "Отваряне на гласуването..."
+        : action === "close"
+        ? "Затваряне на гласуването..."
+        : "Публикуване на резултата в класацията..."
+    );
+
+    try {
+      const response = await fetch("/api/admin/voting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          team_id: presentationDraft.team_id,
+          round_number: Number(presentationDraft.round_number),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Грешка при управлението на гласуването.");
+      }
+
+      setDashboard((current) =>
+        current
+          ? {
+              ...current,
+              settings: result.settings,
+              presentation: result.presentation,
+            }
+          : current
+      );
+      setPresentationDraft(result.presentation);
+      setVotingState(result.voting);
+
+      setStatus(
+        action === "jury"
+          ? "На екрана: „Нека чуем нашето жури“."
+          : action === "open"
+          ? "Гласуването е отворено. Формата вече е активна на телефоните."
+          : action === "close"
+          ? "Гласуването е затворено. Провери резултата и го публикувай, когато си готов."
+          : result.already_published
+          ? "Този резултат вече е публикуван."
+          : "Резултатът е публикуван в класацията."
+      );
+    } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "Грешка при управлението на гласуването."
+      );
+    } finally {
+      setVotingBusy(false);
+    }
+  }
+
   const categoryCounts = useMemo(() => {
     const counts = {} as Record<CategoryKey, number>;
 
@@ -472,6 +605,15 @@ export default function AdminPage() {
         <p>Контрол на записването, гласуването и регистрираните хора.</p>
       </section>
 
+      <Link href="/admin/round-two" className="admin-round-two-entry">
+        <span>🏆</span>
+        <div>
+          <strong>Рунд 2 · Финал</strong>
+          <small>Топ 5, избор на песни, жребий и финално разкриване</small>
+        </div>
+        <b>→</b>
+      </Link>
+
       <section className="admin-status-grid">
         <div
           className={`admin-status-card ${
@@ -542,7 +684,8 @@ export default function AdminPage() {
 
           <button
             className={`admin-action ${votingOpen ? "danger" : "gold"}`}
-            onClick={() => updateSetting("voting_open", !votingOpen)}
+            onClick={() => controlVoting(votingOpen ? "close" : "open")}
+            disabled={votingBusy || !presentationDraft?.team_id}
           >
             <span>{votingOpen ? "🔒" : "🔓"}</span>
 
@@ -643,6 +786,9 @@ export default function AdminPage() {
               >
                 <option value="up_next">Следващи на сцената</option>
                 <option value="on_stage">На сцената</option>
+                <option value="jury">Нека чуем журито</option>
+                <option value="voting">Време е за гласуване</option>
+                <option value="voting_closed">Гласуването приключи</option>
                 <option value="break">Кратка пауза</option>
               </select>
             </label>
@@ -702,6 +848,175 @@ export default function AdminPage() {
                 ? "Скрий от екрана"
                 : "Покажи на екрана"}
             </button>
+          </div>
+
+          <div className="admin-show-flow">
+            <div className="admin-show-flow-heading">
+              <div>
+                <p className="admin-section-eyebrow">След изпълнението</p>
+                <h3>Жури → гласуване → публикуване</h3>
+                <p>
+                  Избери отбора и кръга по-горе. След гласуването първо го
+                  затвори, провери резултата и чак тогава го публикувай.
+                </p>
+              </div>
+            </div>
+
+            <div className="admin-show-flow-actions">
+              <button
+                className="admin-flow-btn jury"
+                onClick={() => controlVoting("jury")}
+                disabled={votingBusy || !presentationDraft.team_id}
+              >
+                <span>🎙️</span>
+                <div>
+                  <strong>Нека чуем журито</strong>
+                  <small>Показва специален екран и държи гласуването затворено.</small>
+                </div>
+              </button>
+
+              <button
+                className="admin-flow-btn open"
+                onClick={() => controlVoting("open")}
+                disabled={votingBusy || !presentationDraft.team_id || votingOpen}
+              >
+                <span>📱</span>
+                <div>
+                  <strong>Отвори гласуването</strong>
+                  <small>Петте критерия се появяват автоматично на телефоните.</small>
+                </div>
+              </button>
+
+              <button
+                className="admin-flow-btn close"
+                onClick={() => controlVoting("close")}
+                disabled={votingBusy || !presentationDraft.team_id || !votingOpen}
+              >
+                <span>🔒</span>
+                <div>
+                  <strong>Затвори гласуването</strong>
+                  <small>Спира новите гласове и заключва резултата.</small>
+                </div>
+              </button>
+            </div>
+
+            {votingState?.session ? (
+              <div className="admin-voting-live">
+                <div className="admin-voting-live-head">
+                  <div>
+                    <span
+                      className={`admin-voting-live-dot ${
+                        votingState.session.status === "open" ? "is-open" : ""
+                      }`}
+                    />
+                    <strong>
+                      {votingState.session.status === "open"
+                        ? "Гласуване на живо"
+                        : votingState.session.status === "jury"
+                        ? "Очакваме коментарите на журито"
+                        : "Гласуването е приключило"}
+                    </strong>
+                  </div>
+                  <span>
+                    Кръг {votingState.session.round_number}
+                  </span>
+                </div>
+
+                <div className="admin-vote-group-grid">
+                  <VoteGroupCard
+                    title="Жури"
+                    weight="60%"
+                    voted={votingState.voted.jury}
+                    eligible={votingState.eligible.jury}
+                    average={votingState.result?.jury_average || 0}
+                    contribution={votingState.result?.jury_contribution || 0}
+                  />
+                  <VoteGroupCard
+                    title="Участници"
+                    weight="30%"
+                    voted={votingState.voted.participant}
+                    eligible={votingState.eligible.participant}
+                    average={votingState.result?.participant_average || 0}
+                    contribution={votingState.result?.participant_contribution || 0}
+                  />
+                  <VoteGroupCard
+                    title="Всички останали"
+                    weight="10%"
+                    voted={votingState.voted.audience}
+                    eligible={votingState.eligible.audience}
+                    average={votingState.result?.audience_average || 0}
+                    contribution={votingState.result?.audience_contribution || 0}
+                  />
+                </div>
+
+                <div className="admin-provisional-score">
+                  <span>
+                    {votingState.session.status === "closed"
+                      ? "Заключен резултат"
+                      : "Текущ резултат"}
+                  </span>
+                  <strong>
+                    {(votingState.result?.total_score || 0).toFixed(2)}
+                    <small> / 10</small>
+                  </strong>
+                  <p>
+                    Жури × 60% + Участници × 30% + Всички останали × 10%
+                  </p>
+                </div>
+
+                {votingState.session.status === "closed" && (
+                  <div className="admin-publish-result">
+                    {votingState.session.round_number === 2 ? (
+                      <div className="admin-published-badge round-two-hidden-result">
+                        <span>🔒</span>
+                        <div>
+                          <strong>Резултатът от Рунд 2 е заключен</strong>
+                          <small>
+                            Той остава скрит от публиката до финалното разкриване.
+                          </small>
+                        </div>
+                      </div>
+                    ) : votingState.session.published_at ? (
+                      <div className="admin-published-badge">
+                        <span>✅</span>
+                        <div>
+                          <strong>Резултатът е публикуван</strong>
+                          <small>
+                            Вече се вижда на началната страница и в цялата класация.
+                          </small>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <strong>Готов ли е резултатът?</strong>
+                          <p>
+                            Докато не натиснеш бутона, този резултат не се вижда в
+                            публичната класация.
+                          </p>
+                        </div>
+                        <button
+                          className="admin-publish-btn"
+                          onClick={() => controlVoting("publish")}
+                          disabled={
+                            votingBusy ||
+                            !votingState.result ||
+                            votingState.result.total_votes === 0
+                          }
+                        >
+                          🚀 Публикувай в класацията
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="admin-voting-empty">
+                След „Нека чуем журито“ тук ще се появят броят гласували и
+                текущите средни оценки по трите групи.
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -853,6 +1168,38 @@ export default function AdminPage() {
 function getCategoryLabel(role: VoterRole) {
   return (
     categories.find((category) => category.key === role)?.label || role
+  );
+}
+
+function VoteGroupCard({
+  title,
+  weight,
+  voted,
+  eligible,
+  average,
+  contribution,
+}: {
+  title: string;
+  weight: string;
+  voted: number;
+  eligible: number;
+  average: number;
+  contribution: number;
+}) {
+  return (
+    <div className="admin-vote-group-card">
+      <div className="admin-vote-group-card-head">
+        <strong>{title}</strong>
+        <b>{weight}</b>
+      </div>
+      <p>
+        Гласували <strong>{voted}</strong> / {eligible}
+      </p>
+      <div className="admin-vote-group-math">
+        <span>Средна: {average.toFixed(2)}</span>
+        <span>Принос: {contribution.toFixed(2)}</span>
+      </div>
+    </div>
   );
 }
 

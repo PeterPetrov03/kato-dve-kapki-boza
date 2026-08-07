@@ -20,11 +20,35 @@ type LeaderboardTeam = {
   score?: number;
 };
 
+type RoundTwoFinalist = {
+  team_id: string;
+  team_name: string;
+  image_url: string | null;
+  round_one_placement: number;
+  selected_song_title: string | null;
+  selected_song_artist: string | null;
+  performance_order: number | null;
+  total_score: number | null;
+  final_place: number | null;
+};
+
 export default function HomePage() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardTeam[]>([]);
+  const [roundTwoFinalists, setRoundTwoFinalists] = useState<RoundTwoFinalist[]>([]);
 
   const topFiveTeams = leaderboard.slice(0, 5);
+  const roundTwoFinished =
+    roundTwoFinalists.length > 0 &&
+    roundTwoFinalists.every((finalist) => finalist.final_place !== null);
+
+  const visibleFinalists = [...roundTwoFinalists].sort((a, b) => {
+    if (roundTwoFinished) {
+      return Number(a.final_place || 99) - Number(b.final_place || 99);
+    }
+
+    return Number(a.performance_order || 99) - Number(b.performance_order || 99);
+  });
 
   useEffect(() => {
     loadHomeData();
@@ -37,19 +61,22 @@ export default function HomePage() {
   }, []);
 
   async function loadHomeData() {
-    const { data: settingsData } = await supabase
-      .from("app_settings")
-      .select("registration_open, voting_open, leaderboard_visible")
-      .eq("id", 1)
-      .single();
+    const [settingsResult, leaderboardResult, finalistsResult] = await Promise.all([
+      supabase
+        .from("app_settings")
+        .select("registration_open, voting_open, leaderboard_visible")
+        .eq("id", 1)
+        .single(),
+      supabase
+        .from("leaderboard")
+        .select("*")
+        .order("total_score", { ascending: false }),
+      supabase.from("round_two_finalists_public").select("*"),
+    ]);
 
-    const { data: leaderboardData } = await supabase
-      .from("leaderboard")
-      .select("*")
-      .order("total_score", { ascending: false });
-
-    setSettings(settingsData || null);
-    setLeaderboard(leaderboardData || []);
+    setSettings(settingsResult.data || null);
+    setLeaderboard(leaderboardResult.data || []);
+    setRoundTwoFinalists((finalistsResult.data || []) as RoundTwoFinalist[]);
   }
 
   function getScore(team: LeaderboardTeam) {
@@ -66,6 +93,13 @@ export default function HomePage() {
         <div className="home-actions">
           <Link href="/account" className="nav-btn light">
             Моят акаунт
+          </Link>
+
+          <Link
+            href="/vote"
+            className={`nav-btn ${settings?.voting_open ? "primary" : "light"}`}
+          >
+            {settings?.voting_open ? "Гласувай сега" : "Гласуване"}
           </Link>
 
           <Link href="/admin" className="nav-btn light">
@@ -134,10 +168,28 @@ export default function HomePage() {
         </div>
       </section>
 
+      {settings?.voting_open && (
+        <section className="home-voting-alert" aria-live="polite">
+          <div className="home-voting-alert-icon">📱</div>
+
+          <div className="home-voting-alert-copy">
+            <span className="home-voting-alert-kicker">Гласуването е отворено</span>
+            <h2>Време е да дадеш своята оценка!</h2>
+            <p>
+              Пет критерия, само един вот за текущото изпълнение.
+            </p>
+          </div>
+
+          <Link href="/vote" className="home-voting-alert-button">
+            Гласувай сега →
+          </Link>
+        </section>
+      )}
+
       <section className="leaderboard-card">
         <div className="section-header">
           <div>
-            <h2>Класация на живо</h2>
+            <h2>Класация · Рунд 1</h2>
             <span>Топ 5 от {leaderboard.length} отбора</span>
           </div>
 
@@ -175,6 +227,71 @@ export default function HomePage() {
           </div>
         )}
       </section>
+
+      {roundTwoFinalists.length > 0 && (
+        <section className="leaderboard-card round-two-public-card">
+          <div className="section-header">
+            <div>
+              <p className="round-two-public-kicker">🏆 ФИНАЛ</p>
+              <h2>{roundTwoFinished ? "Крайно класиране · Рунд 2" : "Финалисти · Рунд 2"}</h2>
+              <span>
+                {roundTwoFinished
+                  ? "Рунд 2 започна от нулата и определи крайния победител."
+                  : "Резултатите остават скрити до финалното разкриване."}
+              </span>
+            </div>
+
+            <Link href="/leaderboard" className="leaderboard-link">
+              Виж целия финал
+            </Link>
+          </div>
+
+          <div className="leaderboard-list">
+            {visibleFinalists.map((finalist, index) => (
+              <div className="leaderboard-row" key={finalist.team_id}>
+                <div
+                  className={`place ${
+                    roundTwoFinished && finalist.final_place === 1 ? "winner-place" : ""
+                  }`}
+                >
+                  {roundTwoFinished
+                    ? finalist.final_place
+                    : finalist.performance_order || index + 1}
+                </div>
+
+                <div className="leaderboard-team">
+                  <div className="leaderboard-avatar">
+                    {finalist.image_url ? (
+                      <img src={finalist.image_url} alt={finalist.team_name} />
+                    ) : (
+                      <span>{finalist.team_name.slice(0, 1).toUpperCase()}</span>
+                    )}
+                  </div>
+
+                  <div>
+                    <strong>
+                      {roundTwoFinished && finalist.final_place === 1 ? "🏆 " : ""}
+                      {finalist.team_name}
+                    </strong>
+                    <p>
+                      {finalist.selected_song_title || "Песента за финала"}
+                      {finalist.selected_song_artist
+                        ? ` · ${finalist.selected_song_artist}`
+                        : ""}
+                    </p>
+                  </div>
+                </div>
+
+                <span className="score">
+                  {roundTwoFinished && finalist.total_score !== null
+                    ? `${Number(finalist.total_score).toFixed(2)} т.`
+                    : "Скрит"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

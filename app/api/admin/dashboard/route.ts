@@ -135,7 +135,7 @@ export async function PATCH(request: Request) {
       const status = String(presentation.status || "");
       const roundNumber = Number(presentation.round_number);
 
-      if (!["up_next", "on_stage", "break"].includes(status)) {
+      if (!["up_next", "on_stage", "jury", "voting", "voting_closed", "break"].includes(status)) {
         return NextResponse.json(
           { error: "Невалиден статус на презентационния екран." },
           { status: 400 }
